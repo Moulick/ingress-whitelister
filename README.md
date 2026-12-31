@@ -41,6 +41,8 @@ A fully defined sample of `IPWhitelistConfig` and `Ingress` is given in the [con
 1. Multiple matching labels can cause hot looping and cause flip flopping of the whitelist. Please ensure that there is only one label on the ingress that matches configuration in the `IPWhitelistConfig`
 2. Currently the operator reconciles only on ingress object
 3. If the `IPWhitelistConfig` is changed, the whitelist will be updated in roughly 5 mins
+4. Ingresses using the same provider share its IP ranges in memory for one `--requeue-interval` (one minute by default).
+   The controller refreshes them on the next lookup after expiry or a change to `IPWhitelistConfig`. Failed lookups are retried on the next request.
 
 # Features
 

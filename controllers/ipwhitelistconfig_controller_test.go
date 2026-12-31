@@ -16,6 +16,10 @@ limitations under the License.
 package controllers
 
 import (
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -653,6 +657,41 @@ var _ = Describe("CloudFlare Provider Test", func() {
 })
 
 var _ = Describe("GitHub Provider Test", func() {
+	It("shares successful lookups until the provider configuration changes", func() {
+		var calls atomic.Int32
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			if calls.Add(1) == 1 {
+				w.WriteHeader(http.StatusServiceUnavailable)
+			}
+			io.WriteString(w, `{"hooks":["192.0.2.0/24"],"web":["198.51.100.0/24"]}`)
+		}))
+		defer server.Close()
+
+		r := IPWhitelistConfigReconciler{RequeueInterval: time.Minute}
+		provider := beta1.Providers{
+			Name: SpecProviderGitHub,
+			Type: beta1.Github,
+			Github: beta1.GithubProvider{
+				JsonApi:  server.URL,
+				Services: []string{"hooks"},
+			},
+		}
+		_, err := r.getProviderCidrs(ctx, "v1", provider)
+		Expect(err).To(HaveOccurred())
+		for range 2 {
+			got, err := r.getProviderCidrs(ctx, "v1", provider)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(got).To(Equal([]string{"192.0.2.0/24"}))
+		}
+		Expect(calls.Load()).To(Equal(int32(2)))
+
+		provider.Github.Services = []string{"web"}
+		got, err := r.getProviderCidrs(ctx, "v2", provider)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(got).To(Equal([]string{"198.51.100.0/24"}))
+		Expect(calls.Load()).To(Equal(int32(3)))
+	})
+
 	knownIPv4 := []string{
 		"192.30.252.0/22",
 		"185.199.108.0/22",

@@ -63,6 +63,7 @@ type IPWhitelistConfigReconciler struct {
 	IPWhitelistConfig string
 	RequeueInterval   time.Duration
 	Log               logr.Logger
+	providerCache     providerCache
 }
 
 func (p ProviderString) String() string {
@@ -136,49 +137,26 @@ func (r *IPWhitelistConfigReconciler) Reconcile(ctx context.Context, req ctrl.Re
 				}
 			}
 
-			for _, x := range rule.ProviderSelector {
-				for _, y := range ipWhitelistConfig.Spec.Providers {
-					if x.Name == y.Name {
-						switch y.Type {
-						case beta1.Cloudflare:
-							logo.Info("Provider matched", "provider", y.Name)
-							ips, err := getCloudFlareCidrs(y.Cloudflare)
-							if err != nil {
-								logo.Error(err, fmt.Sprintf("failed to get cidrs from %s", y.Name))
-								return ctrl.Result{RequeueAfter: errRequeueInterval}, err
-							}
-							for _, ip := range ips {
-								finalWhiteList = append(finalWhiteList, ip.String())
-							}
-
-						case beta1.Github:
-							logo.Info("Provider matched", "provider", y.Name)
-							ips, err := getGitHubCidrs(y.Github)
-							if err != nil {
-								logo.Error(err, fmt.Sprintf("failed to get cidrs from %s", y.Name))
-								return ctrl.Result{RequeueAfter: errRequeueInterval}, err
-							}
-							for _, ip := range ips {
-								finalWhiteList = append(finalWhiteList, ip.String())
-							}
-
-						case beta1.Akamai:
-							logo.Info("Provider matched", "provider", y.Name)
-							ips, err := r.getAkamaiCidrs(ctx, y.Akamai)
-							if err != nil {
-								logo.Error(err, fmt.Sprintf("failed to get cidrs from %s", y.Name))
-								// if we fail to get CIDRs from akami, slow down the reconciliation loop, the api call to akamai is slow
-								return ctrl.Result{RequeueAfter: 15 * time.Second}, err
-							}
-							for _, ip := range ips {
-								finalWhiteList = append(finalWhiteList, ip.String())
-							}
-
-						case beta1.Fastly:
-							logo.Info("Provider matched", "provider", y.Name)
-							logo.Info("fastly provider not implemented yet")
-						}
+			for _, selected := range rule.ProviderSelector {
+				for _, provider := range ipWhitelistConfig.Spec.Providers {
+					if selected.Name != provider.Name {
+						continue
 					}
+					logo.Info("Provider matched", "provider", provider.Name)
+					if provider.Type == beta1.Fastly {
+						logo.Info("fastly provider not implemented yet")
+						continue
+					}
+					cidrs, err := r.getProviderCidrs(ctx, ipWhitelistConfig.ResourceVersion, provider)
+					if err != nil {
+						logo.Error(err, fmt.Sprintf("failed to get cidrs from %s", provider.Name))
+						if provider.Type == beta1.Akamai {
+							// The Akamai API call is slow, so allow more time before retrying.
+							return ctrl.Result{RequeueAfter: 15 * time.Second}, err
+						}
+						return ctrl.Result{RequeueAfter: errRequeueInterval}, err
+					}
+					finalWhiteList = append(finalWhiteList, cidrs...)
 				}
 			}
 			// also we can break out after matching the first rule
@@ -307,6 +285,29 @@ func (r *IPWhitelistConfigReconciler) readSecretKey(ctx context.Context, secretR
 	return string(val), nil
 }
 
+func (r *IPWhitelistConfigReconciler) getProviderCidrs(ctx context.Context, resourceVersion string, provider beta1.Providers) ([]string, error) {
+	return r.providerCache.get(resourceVersion, provider.Name, r.RequeueInterval, func() ([]string, error) {
+		var ips []netaddr.IPPrefix
+		var err error
+		switch provider.Type {
+		case beta1.Cloudflare:
+			ips, err = getCloudFlareCidrs(provider.Cloudflare)
+		case beta1.Github:
+			ips, err = getGitHubCidrs(provider.Github)
+		case beta1.Akamai:
+			ips, err = r.getAkamaiCidrs(ctx, provider.Akamai)
+		}
+		if err != nil {
+			return nil, err
+		}
+		cidrs := make([]string, len(ips))
+		for i, ip := range ips {
+			cidrs[i] = ip.String()
+		}
+		return cidrs, nil
+	})
+}
+
 // getCloudFlareCidrs returns the CIDRs for the given CloudFlare provider.
 // This code is copied from https://github.com/cloudflare/cloudflare-go/blob/master/ips.go and modified to take given URL as input.
 func getCloudFlareCidrs(provider beta1.CloudflareProvider) ([]netaddr.IPPrefix, error) {
@@ -318,6 +319,9 @@ func getCloudFlareCidrs(provider beta1.CloudflareProvider) ([]netaddr.IPPrefix, 
 		return nil, fmt.Errorf("failed to make http call to cloudflare: %v", err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		return nil, fmt.Errorf("cloudflare returned %s", resp.Status)
+	}
 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
@@ -366,6 +370,9 @@ func getGitHubCidrs(provider beta1.GithubProvider) ([]netaddr.IPPrefix, error) {
 		return nil, fmt.Errorf("failed to make http call to github: %v", err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		return nil, fmt.Errorf("github returned %s", resp.Status)
+	}
 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
