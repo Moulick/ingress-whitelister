@@ -16,11 +16,11 @@ limitations under the License.
 package controllers
 
 import (
+	"net/netip"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-	"inet.af/netaddr"
 	knet "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -631,9 +631,9 @@ var _ = Describe("CloudFlare Provider Test", func() {
 		"172.64.0.0/13",
 		"131.0.72.0/22",
 	}
-	var ipv4 []netaddr.IPPrefix
+	var ipv4 []netip.Prefix
 	for _, ip := range knownIPv4 {
-		parsedIPPrefix, err := netaddr.ParseIPPrefix(ip)
+		parsedIPPrefix, err := netip.ParsePrefix(ip)
 		Expect(err).ShouldNot(HaveOccurred())
 		ipv4 = append(ipv4, parsedIPPrefix)
 	}

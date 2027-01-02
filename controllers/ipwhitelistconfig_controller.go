@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/netip"
 	"sort"
 	"strings"
 	"time"
@@ -31,7 +32,6 @@ import (
 	"github.com/corbaltcode/go-akamai/siteshield"
 	"github.com/go-logr/logr"
 	jsoniter "github.com/json-iterator/go"
-	"inet.af/netaddr"
 
 	corev1 "k8s.io/api/core/v1"
 	knet "k8s.io/api/networking/v1"
@@ -309,8 +309,8 @@ func (r *IPWhitelistConfigReconciler) readSecretKey(ctx context.Context, secretR
 
 // getCloudFlareCidrs returns the CIDRs for the given CloudFlare provider.
 // This code is copied from https://github.com/cloudflare/cloudflare-go/blob/master/ips.go and modified to take given URL as input.
-func getCloudFlareCidrs(provider beta1.CloudflareProvider) ([]netaddr.IPPrefix, error) {
-	var cloudFlareIps []netaddr.IPPrefix
+func getCloudFlareCidrs(provider beta1.CloudflareProvider) ([]netip.Prefix, error) {
+	var cloudFlareIps []netip.Prefix
 
 	uri := provider.JsonApi
 	resp, err := http.Get(uri) //nolint:gosec
@@ -342,7 +342,7 @@ func getCloudFlareCidrs(provider beta1.CloudflareProvider) ([]netaddr.IPPrefix, 
 	}
 
 	for _, ip := range ips.IPv4CIDRs {
-		parsedIPPrefix, err := netaddr.ParseIPPrefix(ip)
+		parsedIPPrefix, err := netip.ParsePrefix(ip)
 		if err != nil {
 			return nil, err
 		}
@@ -352,8 +352,8 @@ func getCloudFlareCidrs(provider beta1.CloudflareProvider) ([]netaddr.IPPrefix, 
 	return cloudFlareIps, nil
 }
 
-func getGitHubCidrs(provider beta1.GithubProvider) ([]netaddr.IPPrefix, error) {
-	var githubIPs []netaddr.IPPrefix
+func getGitHubCidrs(provider beta1.GithubProvider) ([]netip.Prefix, error) {
+	var githubIPs []netip.Prefix
 
 	req, err := http.NewRequest(http.MethodGet, provider.JsonApi, nil) //nolint:gosec
 	if err != nil {
@@ -385,7 +385,7 @@ func getGitHubCidrs(provider beta1.GithubProvider) ([]netaddr.IPPrefix, error) {
 		var serviceIPs []string
 		cresp.Get(services).ToVal(&serviceIPs)
 		for _, ip := range serviceIPs {
-			parsedIPPrefix, err := netaddr.ParseIPPrefix(ip)
+			parsedIPPrefix, err := netip.ParsePrefix(ip)
 			if err != nil {
 				return nil, fmt.Errorf("unable to parse ip %s: %v", ip, err)
 			}
@@ -396,7 +396,7 @@ func getGitHubCidrs(provider beta1.GithubProvider) ([]netaddr.IPPrefix, error) {
 	return githubIPs, nil
 }
 
-func (r *IPWhitelistConfigReconciler) getAkamaiCidrs(ctx context.Context, provider beta1.AkamaiProvider) ([]netaddr.IPPrefix, error) {
+func (r *IPWhitelistConfigReconciler) getAkamaiCidrs(ctx context.Context, provider beta1.AkamaiProvider) ([]netip.Prefix, error) {
 	akaClient, err := r.getsiteShieldClient(ctx, provider)
 	if err != nil {
 		return nil, err
