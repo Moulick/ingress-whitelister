@@ -43,6 +43,8 @@ jobs:
         run: make generate manifests && git diff --exit-code api/ config/ controllers/
 
       - name: Check missing changes to jsonnet-crd
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: make jsonnet-crd && git diff --exit-code jsonnet/
 
       - name: Download envtest-setup
