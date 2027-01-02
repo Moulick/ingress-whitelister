@@ -35,14 +35,14 @@ JSONNET ?= $(LOCALBIN)/jsonnet
 JSONNET_FMT ?= $(LOCALBIN)/jsonnetfmt
 
 ## Tool Versions
-ENVTEST_K8S_VERSION ?= 1.32.0
-SETUP_ENVTEST_VERSION ?= latest
-KUSTOMIZE_VERSION ?= v5.7.1
-CONTROLLER_GEN_VERSION ?= v0.19.0
-JSONNET_VERSION ?= v0.21.0
-YQ_VERSION ?= v4.47.1
+ENVTEST_K8S_VERSION ?= 1.38.0
+SETUP_ENVTEST_VERSION ?= v0.25.3
+KUSTOMIZE_VERSION ?= v5.8.3
+CONTROLLER_GEN_VERSION ?= v0.23.0
+JSONNET_VERSION ?= v0.22.0
+YQ_VERSION ?= v4.55.1
 GINKGO_VERSION ?= $(shell cat $(GO_MOD) | grep github.com/onsi/ginkgo | awk '{print $$2}')
-GOJQ_VERSION ?= v0.12.17
+GOJQ_VERSION ?= v0.12.22
 
 .PHONY: all
 all: test build bundle
@@ -217,7 +217,7 @@ yq: $(LOCALBIN) ## Download yq locally if necessary.
 
 .PHONY: gojq
 gojq: $(LOCALBIN) ## Download gojq locally if necessary.
-	@if test -s $(JQ); then \
+	@if test -s $(GOJQ); then \
 		if [ $(GOJQ_VERSION) = v$(word 2,$(shell $(GOJQ) --version)) ]; then \
 			echo "Correct version of gojq is already installed"; \
 		else \
@@ -226,15 +226,18 @@ gojq: $(LOCALBIN) ## Download gojq locally if necessary.
 			echo "gojq installed"; \
 		fi \
 	else \
-		echo "gojq not installed, installing version $(YQ_VERSION)"; \
+		echo "gojq not installed, installing version $(GOJQ_VERSION)"; \
 		GOBIN=$(shell pwd)/bin go install github.com/itchyny/gojq/cmd/gojq@$(GOJQ_VERSION); \
 		echo "gojq installed"; \
 	fi
 
 .PHONY: envtest
-envtest: $(ENVTEST) ## Download envtest-setup locally if necessary.
-$(ENVTEST): $(LOCALBIN)
-	@test -s $(LOCALBIN)/setup-envtest || GOBIN=$(LOCALBIN) go install sigs.k8s.io/controller-runtime/tools/setup-envtest@$(SETUP_ENVTEST_VERSION)
+envtest: $(LOCALBIN) ## Download envtest-setup locally if necessary.
+	@if test -s $(ENVTEST) && [ "$$($(ENVTEST) version 2>/dev/null)" = "setup-envtest version: $(SETUP_ENVTEST_VERSION)" ]; then \
+		echo "Correct version of setup-envtest is already installed"; \
+	else \
+		GOBIN=$(LOCALBIN) go install sigs.k8s.io/controller-runtime/tools/setup-envtest@$(SETUP_ENVTEST_VERSION); \
+	fi
 
 .PHONY: ginkgo
 ginkgo: $(LOCALBIN) ## Download ginkgo locally if necessary.

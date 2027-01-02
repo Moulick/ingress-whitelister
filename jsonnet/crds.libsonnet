@@ -4,7 +4,7 @@
     kind: 'CustomResourceDefinition',
     metadata: {
       annotations: {
-        'controller-gen.kubebuilder.io/version': 'v0.19.0',
+        'controller-gen.kubebuilder.io/version': 'v0.23.0',
       },
       name: 'ipwhitelistconfigs.ingress.security.moulick',
     },
@@ -321,6 +321,7 @@
                                         type: 'string',
                                       },
                                       type: 'array',
+                                      'x-kubernetes-list-type': 'atomic',
                                     },
                                   },
                                   required: [
@@ -330,6 +331,7 @@
                                   type: 'object',
                                 },
                                 type: 'array',
+                                'x-kubernetes-list-type': 'atomic',
                               },
                               matchLabels: {
                                 additionalProperties: {
