@@ -1,6 +1,6 @@
 module github.com/Moulick/ingress-whitelister
 
-go 1.26.0
+go 1.27
 
 require (
 	github.com/cloudflare/cloudflare-go v0.119.0
