@@ -24,6 +24,7 @@ import (
 	knet "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+
 	// +kubebuilder:scaffold:imports
 
 	beta1 "github.com/Moulick/ingress-whitelister/api/v1beta1"
@@ -653,32 +654,19 @@ var _ = Describe("CloudFlare Provider Test", func() {
 })
 
 var _ = Describe("GitHub Provider Test", func() {
-	knownIPv4 := []string{
-		"192.30.252.0/22",
-		"185.199.108.0/22",
-		"140.82.112.0/20",
-		"143.55.64.0/20",
-		"2a0a:a440::/29",
-		"2606:50c0::/32",
-	}
-	var ipv4 []netaddr.IPPrefix
-	for _, ip := range knownIPv4 {
-		parsedIPPrefix, err := netaddr.ParseIPPrefix(ip)
-		Expect(err).ShouldNot(HaveOccurred())
-		ipv4 = append(ipv4, parsedIPPrefix)
-	}
-	Context("When Get CIDR's from GitHub", func() {
-		It("should return the correct CIDR's", func() {
-			By("Getting the CIDR's from GitHub")
+	Context("When getting CIDRs from the live GitHub API", func() {
+		It("should return nonempty, valid CIDRs for hooks", func() {
+			By("Getting the CIDRs from GitHub")
 			prov := beta1.GithubProvider{
 				JsonApi:  "https://api.github.com/meta",
 				Services: []string{"hooks"},
 			}
 			got, err := getGitHubCidrs(prov)
 			Expect(err).ToNot(HaveOccurred())
-			Expect(got).To(HaveLen(len(ipv4)))
-			for _, cidr := range ipv4 {
-				Expect(got).To(ContainElement(cidr))
+			// Published ranges can change; verify compatibility without fixing their count or values.
+			Expect(got).ToNot(BeEmpty())
+			for _, cidr := range got {
+				Expect(cidr.IsValid()).To(BeTrue(), "invalid CIDR: %v", cidr)
 			}
 		})
 	})
